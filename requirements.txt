@@ -1,0 +1,6 @@
+streamlit>=1.50
+google-genai>=1.30
+pydantic>=2
+fpdf2>=2.8
+pillow
+pandas
