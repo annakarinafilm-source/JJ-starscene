@@ -3,6 +3,7 @@ import base64
 import copy
 import io
 import json
+import re
 from datetime import datetime
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -12,7 +13,7 @@ from fpdf import FPDF
 from PIL import Image, ImageOps
 
 import sketch
-from sample import CREDIT
+from sample import credit
 
 HERE = Path(__file__).parent
 GENRES = ["드라마", "코미디", "로맨스", "스릴러", "공포", "SF·판타지", "다큐멘터리", "광고·홍보", "뮤직비디오", "기타"]
@@ -27,10 +28,11 @@ TEXT = {"title": 60, "audience": 100, "topic": 300, "hero": 300, "want": 300, "b
         "logline": 400, "synopsis": 4000, "script": 15000, "look_ko": 200, "look_en": 500, "cast_en": 800,
         "nick": 30, "review": 1000, "genre": 20}
 NEW_CUT = dict(scene="1", size="미디엄샷", angle="아이레벨", move="고정", sec=5, place="실내", time="낮", people=1,
-               position="가운데", object="없음", age="어른", effect="없음", mood="무표정", action="", dialogue="", sound="", why="", prompt_en="", img="")
+               position="가운데", object="없음", age="어른", effect="없음", mood="무표정", hair="짧은 머리", gear="없음", pose="서 있음", action="", dialogue="", sound="", why="", prompt_en="", img="")
 CHOICES = dict(size=sketch.SIZES, angle=sketch.ANGLES, move=sketch.MOVES, place=sketch.PLACES, time=sketch.TIMES,
                position=sketch.POSITIONS, object=sketch.OBJECTS,
-               age=sketch.AGES, effect=sketch.EFFECTS, mood=sketch.MOODS)
+               age=sketch.AGES, effect=sketch.EFFECTS, mood=sketch.MOODS,
+               hair=sketch.HAIRS, gear=sketch.GEARS, pose=sketch.POSES)
 MAX_CUTS = 24
 
 
@@ -160,7 +162,8 @@ def video_prompt(p, c):
     if p["look_en"]:
         bits.append("Style: " + p["look_en"].strip().rstrip(".") + ".")
     if c["effect"] != "없음":
-        bits.append({"젤리 바닥": "The floor ripples like translucent pastel jelly.", "반짝임": "Warm magical light glows and spreads."}[c["effect"]])
+        bits.append({"젤리 바닥": "The floor ripples like translucent pastel jelly.", "반짝임": "Warm magical light glows and spreads.",
+                     "그늘": "Low-key lighting with deep shadows around the subject."}[c["effect"]])
     bits.append(f"{'Night' if c['time'] == '밤' else 'Daytime'}. {c['sec']} seconds, 16:9. No on-screen text, no subtitles.")
     return " ".join(bits)
 
@@ -198,6 +201,37 @@ def summary(p):
             "시나리오 수정 %": changed(p["ai"].get("script"), p["script"]),
             "바꾼 컷": cc[0] if cc else None, "AI 제안 컷": cc[1] if cc else None,
             "사전 평균": avg(p["pre"]), "사후 평균": avg(p["post"]), "소감": p["review"]}
+
+
+# ── 촬영용 장면 구분표 ──
+def is_dialogue(block):
+    first = block[0].strip()
+    return len(block) > 1 and len(first) <= 12 and not re.search(r"[.!?:,\[\]#]", first)
+
+
+def blocks(text):
+    return [b.split("\n") for b in re.split(r"\n\s*\n", text.strip()) if b.strip()]
+
+
+def breakdown(p):
+    """시나리오의 S# 제목과 대사, 콘티를 읽어 장면별 장소, 시간, 말하는 인물, 컷 수를 모은다."""
+    rows, cur = [], None
+    for b in blocks(p["script"]):
+        m = re.match(r"[Ss]#\s*([^\s.]+)\.?\s*(.*)", b[0].strip())
+        if m:
+            place, _, when = m.group(2).rpartition(" / ")
+            cuts = [c for c in p["cuts"] if c["scene"] == m.group(1)]
+            cur = {"장면": m.group(1), "장소": place or when, "시간": when if place else "", "말하는 인물": [], "컷": len(cuts),
+                   "콘티(초)": sum(c["sec"] for c in cuts), "소품": ", ".join(dict.fromkeys(c["object"] for c in cuts if c["object"] != "없음"))}
+            rows.append(cur)
+        if cur is None:
+            continue
+        names = [b[0]] if is_dialogue(b) else [x.group(1) for x in (re.match(r"([가-힣]{1,6})(?:\([^)]*\))?\s*:", l.strip()) for l in b) if x]
+        for n in names:
+            n = re.sub(r"\(.*?\)|(내|나)레이션", "", n).strip()
+            if n and n not in ("제목", "자막") and n not in cur["말하는 인물"]:
+                cur["말하는 인물"].append(n)
+    return [{**r, "말하는 인물": ", ".join(r["말하는 인물"])} for r in rows]
 
 
 # ── PDF ──
@@ -248,7 +282,7 @@ def make_pdf(p):
         t(p["logline"], 12.5)
     t(f"{p['genre']} · {p['length']}분 · {len(p['cuts'])}컷" + (f" · {p['nick']}" if p["nick"] else ""), 10, color=gray)
     if p["sample"]:
-        t(CREDIT, 9, color=gray)
+        t(credit(p["title"]), 9, color=gray)
 
     f.add_page()
     head("기획")
@@ -259,11 +293,37 @@ def make_pdf(p):
     if p["synopsis"]:
         f.ln(3); head("시놉시스"); t(p["synopsis"], gap=4)
     if p["script"]:
-        f.add_page(); head("시나리오"); t(p["script"])
+        f.add_page(); head("시나리오")
+        for b in blocks(p["script"]):
+            if re.match(r"[Ss]#", b[0].strip()):
+                if f.get_y() > 245:
+                    f.add_page()
+                f.ln(3); t(b[0], 11.5, True, gap=2)
+                if b[1:]:
+                    t("\n".join(b[1:]), gap=3)
+            elif is_dialogue(b):
+                if f.get_y() > 255:
+                    f.add_page()
+                f.set_left_margin(52); f.set_right_margin(34); f.set_x(52)
+                t(b[0], 10.5, True, gap=0)
+                t("\n".join(b[1:]), gap=3)
+                f.set_left_margin(18); f.set_right_margin(18); f.set_x(18)
+            else:
+                t("\n".join(b), gap=3)
+        rows = breakdown(p)
+        if rows:
+            f.add_page(); head("장면 구분표")
+            t("시나리오와 콘티에서 자동으로 모은 표입니다. 촬영 순서와 일정은 장소별로 묶어 정하세요.", 9, color=gray)
+            f.set_font("N", size=9); f.set_text_color(*ink); f.set_draw_color(150)
+            with f.table(col_widths=(13, 52, 24, 44, 11, 17, 33), line_height=5.5, padding=1.2, text_align="LEFT") as tb:
+                for r in [list(rows[0])] + [list(map(str, r.values())) for r in rows]:
+                    line = tb.row()
+                    for c in r:
+                        line.cell(c)
 
     if p["cuts"]:
         f.add_page(); head("콘티와 촬영 계획")
-        t(f"예상 길이 {sum(c['sec'] for c in p['cuts'])}초", 9, color=gray)
+        t(f"콘티에 담은 길이 {sum(c['sec'] for c in p['cuts'])}초", 9, color=gray)
         for i, c in enumerate(p["cuts"], 1):
             lines = [(f"컷 {i} · 장면 {c['scene']} · {c['sec']}초", 10.5, True, ink),
                      (f"{c['size']} / {c['angle']} / {c['move']} / {c['time']}", 9, False, red), (c["action"], 9.5, False, ink)]

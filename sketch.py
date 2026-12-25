@@ -2,25 +2,30 @@
 이미지 생성 AI를 쓰지 않으므로 무료이고, 하루 사용량도 줄지 않는다."""
 import io
 import math
+import random
 from pathlib import Path
 
+import ink
 from PIL import Image, ImageDraw, ImageFont
 
 SIZES = ["익스트림 롱샷", "롱샷", "풀샷", "미디엄샷", "바스트샷", "클로즈업", "익스트림 클로즈업"]
 ANGLES = ["아이레벨", "하이앵글", "로우앵글", "버즈아이", "오버숄더", "시점샷", "더치앵글"]
 MOVES = ["고정", "팬", "틸트", "줌인", "줌아웃", "달리", "트래킹", "핸드헬드"]
-PLACES = ["실내", "교실", "복도", "강당", "운동장", "거리", "자연", "단색 배경"]
+PLACES = ["실내", "사무실", "주방", "화장실", "교실", "복도", "강당", "운동장", "거리", "자연", "단색 배경"]
 AGES = ["어른", "어린이"]
-MOODS = ["무표정", "웃음", "놀람", "눈물"]
-EFFECTS = ["없음", "젤리 바닥", "반짝임"]
+MOODS = ["무표정", "웃음", "놀람", "눈물", "눈 감음"]
+HAIRS = ["짧은 머리", "단발", "긴 머리"]
+GEARS = ["없음", "헤드셋", "통화 중"]
+POSES = ["서 있음", "앉음", "뒷모습"]
+EFFECTS = ["없음", "젤리 바닥", "반짝임", "그늘"]
 TIMES = ["낮", "밤"]
 POSITIONS = ["왼쪽", "가운데", "오른쪽"]
-OBJECTS = ["없음", "휴대폰", "책·편지", "사진", "문", "컵", "카메라", "공", "솜사탕", "고민통", "버스", "풍선 버스", "기타 소품"]
+OBJECTS = ["없음", "휴대폰", "책·편지", "사진", "문", "컵", "카메라", "공", "솜사탕", "고민통", "버스", "풍선 버스", "모니터", "노트", "지운 노트", "커피메이커", "기타 소품"]
 
 W, H, S = 960, 540, 2
 CANDY = ["#f5b3c6", "#f8df8b", "#b5e2cf", "#a9d3ee"]
 BIG = ("고민통", "버스", "풍선 버스")
-INK, BLUE, RED = "#26323d", "#7db4dc", "#d9372c"
+INK, BLUE, RED = "#17191b", "#8fb3cf", "#d8392b"
 FONT = Path(__file__).with_name("NanumGothicBold.ttf")
 
 
@@ -31,39 +36,58 @@ def _font(px):
         return ImageFont.load_default()
 
 
+def tone(c):
+    """회색 계열은 먹선 그림에 맞는 다섯 단계로 모으고, 젤리 같은 색은 그대로 둔다."""
+    if not c or c in (INK, BLUE, RED):
+        return c
+    q = [int(c[j:j + 2], 16) for j in (1, 3, 5)]
+    if max(q) - min(q) > 28:
+        return c
+    v = sum(q) / 765
+    return "#fbfbf8" if v > .93 else "#e3e3dd" if v > .82 else "#c8c9c3" if v > .64 else "#9a9c97" if v > .42 else INK
+
+
 class Pen:
-    """좌표를 S배로 키워 그린 뒤 줄여서 선을 부드럽게 만든다."""
+    """좌표를 S배로 키워 붓펜 선으로 그린 뒤 줄여서 부드럽게 만든다."""
 
     def __init__(self, paper):
-        self.im = Image.new("RGB", (W * S, H * S), paper)
+        self.im = Image.new("RGB", (W * S, H * S), tone(paper))
         self.d = ImageDraw.Draw(self.im)
+        self.r = random.Random(7)
 
     def pts(self, p):
         return [(x * S, y * S) for x, y in p]
 
-    def line(self, p, c=INK, w=3):
-        self.d.line(self.pts(p), fill=c, width=int(w * S), joint="curve")
+    def line(self, p, c=INK, w=3, taper=True):
+        q = ink.ribbon(list(p), w * 1.25, self.r, 1.0, taper)
+        if len(q) > 2:
+            self.d.polygon(self.pts(q), fill=tone(c))
 
-    def poly(self, p, fill, c=INK, w=3):
-        self.d.polygon(self.pts(p), fill=fill)
+    def poly(self, p, fill, c=INK, w=3, smooth=False, speck=False):
+        q = ink.curve(p, True) if smooth else list(p) + [p[0]]
+        if fill:
+            self.d.polygon(self.pts(q), fill=tone(fill))
+        if speck:
+            for x, y, a, b in ink.specks([(max(-9, min(W + 9, u)), max(-9, min(H + 9, v))) for u, v in q], self.r, 40):
+                self.d.ellipse([(x - a) * S, (y - b) * S, (x + a) * S, (y + b) * S], fill="#fbfbf8")
         if c:
-            self.line(list(p) + [p[0], p[1]], c, w)
+            if smooth:
+                self.line(q, c, w)
+            else:
+                for u, v in zip(q, q[1:]):
+                    self.line([u, v], c, w, False)
 
     def oval(self, x, y, rx, ry, fill=None, c=INK, w=3):
-        self.d.ellipse([(x - rx) * S, (y - ry) * S, (x + rx) * S, (y + ry) * S],
-                       fill=fill, outline=c, width=int(w * S) if c else 0)
+        if fill:
+            self.d.ellipse([(x - rx) * S, (y - ry) * S, (x + rx) * S, (y + ry) * S], fill=tone(fill))
+        if c and w:
+            self.arc(x, y, rx, ry, 0, 366, c, w)
 
     def arc(self, x, y, rx, ry, a, b, c=INK, w=3):
-        self.d.arc([(x - rx) * S, (y - ry) * S, (x + rx) * S, (y + ry) * S], a, b, fill=c, width=int(w * S))
-
-    def limb(self, p, w, fill):
-        """겉선이 있는 팔다리"""
-        self.line(p, INK, w + 5)
-        for x, y in p:
-            self.oval(x, y, w / 2 + 2.5, w / 2 + 2.5, INK, None)
-        self.line(p, fill, w)
-        for x, y in p:
-            self.oval(x, y, w / 2, w / 2, fill, None)
+        if b < a:
+            b += 360
+        n = max(8, int((rx + ry) * (b - a) / 360 / 3))
+        self.line([(x + rx * math.cos(math.radians(a + (b - a) * j / n)), y + ry * math.sin(math.radians(a + (b - a) * j / n))) for j in range(n + 1)], c, w)
 
     def arrow(self, a, b, c=RED, w=7):
         self.line([a, b], c, w)
@@ -76,7 +100,7 @@ class Pen:
         self.d.text((x * S, y * S), s, font=_font(px), fill=c, anchor=anchor)
 
 
-def _background(p, place, night, hz):
+def _background(p, place, night, hz, staff=0):
     wall = "#aab6c5" if night else "#fafaf6"
     floor = "#8c9aac" if night else "#e6ecf0"
     p.poly([(0, hz), (W, hz), (W, H), (0, H)], floor, None)
@@ -96,7 +120,61 @@ def _background(p, place, night, hz):
         p.poly([(735, hz - 250), (855, hz - 250), (855, hz), (735, hz)], wall, INK, 4)
         p.oval(752, hz - 115, 6, 6, INK, None)
         return
-    glass = "#54657c" if night else "#d5e8f5"
+    glass = "#54657c" if night else "#dfe8ee"
+    if place == "사무실":
+        p.poly([(0, 0), (W, 0), (W, hz), (0, hz)], "#e3e3dd", None)
+        p.poly([(0, 0), (W, 0), (700, max(20, hz - 215)), (260, max(20, hz - 215))], "#b4bdc4", INK, 2)
+        cy = max(20, hz - 215)
+        for f, w in ((.12, 1), (.45, .78), (.74, .6)):  # 형광등
+            y = cy * f
+            for sx in (-1, 1):
+                a, b = 480 + sx * (250 - 110 * f), 95 * w
+                p.poly([(a - b, y), (a + b, y), (a + b * .95, y + 13 * w), (a - b * .95, y + 13 * w)], "#ffffff", INK, 2)
+        for wx in (300, 500):  # 커튼 친 창
+            p.poly([(wx, cy + 28), (wx + 160, cy + 28), (wx + 160, hz - 45), (wx, hz - 45)], "#98a3ac", INK, 3)
+            for q in range(wx + 14, wx + 160, 18):
+                p.line([(q, cy + 30), (q, hz - 47)], "#7d8993", 3)
+        rows = [(hz - 12, 42, 120), (hz + 38, 66, 190), (hz + 118, 104, 300)] + ([(H + 30, 170, 470)] if staff else [])
+        for k, (yy, h, step) in enumerate(rows):
+            if k == 3:
+                p.poly([(0, hz + 122), (W, hz + 122), (W, H), (0, H)], "#e3e3dd", None)
+            if staff:
+                for sx, sf, sh in {0: [(330, 1, "짧은 머리")], 1: [(170, 1, "단발"), (730, -1, "짧은 머리")], 2: [(480, -1, "긴 머리"), (800, 1, "단발")]}.get(k, [])[:staff]:
+                    rr = (11, 17, 27)[k]
+                    _person(p, sx, yy - h - rr * 1.05, rr, sf, ["#9a9c97", INK, "#fbfbf8"][(sx // 10) % 3], hair=sh, gear="헤드셋", pose="앉음")
+            for q in range(-step // 2, W + step, step):
+                p.poly([(q, yy - h), (q + step - 12, yy - h), (q + step - 12, yy + 8), (q, yy + 8)], ["#a7b1b9", "#98a3ac", "#8a959f", "#c4cace"][k], INK, 3)
+                p.line([(q + 6, yy - h + 7), (q + step - 18, yy - h + 7)], "#c9d0d5", 3)
+        return
+    if place == "주방":
+        p.poly([(0, 0), (W, 0), (W, hz), (0, hz)], "#d9dcdc", None)
+        t = max(16, hz - 270)
+        p.poly([(330, t), (640, t), (640, hz - 95), (330, hz - 95)], "#f7f9fa", INK, 5)
+        p.line([(485, t), (485, hz - 95)], INK, 4)
+        for q in range(0, 4):  # 흐린 하늘
+            p.arc(400 + q * 60, t + 62 + (q % 2) * 22, 42, 15, 180, 360, "#b7c0c6", 4)
+        for a, b in ((0, 250), (720, W)):
+            p.poly([(a, 0), (b, 0), (b, hz - 190), (a, hz - 190)], "#aeb6ba", INK, 3)
+            p.line([((a + b) / 2, 0), ((a + b) / 2, hz - 190)], INK, 3)
+        p.poly([(0, hz - 62), (W, hz - 62), (W, hz - 38), (0, hz - 38)], "#f1f2f1", INK, 3)
+        p.poly([(0, hz - 38), (W, hz - 38), (W, hz + 72), (0, hz + 72)], "#a4adb2", INK, 3)
+        for q in range(120, W, 180):
+            p.line([(q, hz - 38), (q, hz + 72)], INK, 2)
+            p.line([(q + 70, hz - 22), (q + 105, hz - 22)], INK, 4)
+        p.line([(560, hz - 62), (560, hz - 108), (596, hz - 108), (596, hz - 92)], INK, 7)  # 수도꼭지
+        p.poly([(118, hz - 138), (186, hz - 138), (186, hz - 62), (118, hz - 62)], "#59656f", INK, 3)  # 커피메이커
+        p.poly([(134, hz - 104), (170, hz - 104), (170, hz - 70), (134, hz - 70)], "#c9d0d5", INK, 2)
+        return
+    if place == "화장실":
+        p.poly([(0, 0), (W, 0), (W, H), (0, H)], "#cdd6d9", None)
+        for q in range(0, W, 80):
+            p.line([(q, 0), (q, H)], "#b3bfc4", 2)
+        for q in range(0, H, 80):
+            p.line([(0, q), (W, q)], "#b3bfc4", 2)
+        p.poly([(230, 26), (730, 26), (730, H - 95), (230, H - 95)], "#eef2f3", INK, 7)
+        for q in (270, 300):
+            p.line([(q, 190), (q + 90, 60)], "#ffffff", 6)
+        return
     if place == "교실":
         p.line([(0, hz), (W, hz)], INK, 3)
         t = hz - 235
@@ -179,45 +257,103 @@ def _background(p, place, night, hz):
             p.line([(x, y), (x + 6, y - 14), (x + 12, y)], BLUE, 2)
 
 
-def _person(p, x, y, r, face, tone, child=False, mood="무표정"):
-    """머리 중심 (x, y), 머리 반지름 r. 몸은 화면 밖으로 이어진다."""
-    v = (lambda n: y + (1.5 + (n - 1.5) * .62) * r) if child else (lambda n: y + n * r)  # 어린이는 몸이 짧다
-    k = .74 if child else 1
-    low = v(7) if r <= 40 else max(v(7), H + 60)  # 가까운 샷은 몸이 화면 아래까지 이어진다
-    lw = max(2, min(5, r / 14))
-    if r <= 40:
-        hip = v(6.6)
-        for sx in (-1, 1):
-            p.limb([(x + sx * .55 * k * r, hip), (x + sx * .85 * k * r, v(9.6)), (x + sx * 1.0 * k * r, v(13))],
-                   r * .75 * k, "#ffffff")
-    p.poly([(x - 1.75 * k * r, v(2.3)), (x - .7 * k * r, v(1.5)), (x + .7 * k * r, v(1.5)),
-            (x + 1.75 * k * r, v(2.3)), (x + 1.35 * k * r, low), (x - 1.35 * k * r, low)], tone, INK, lw)
-    for sx in (-1, 1):
-        p.limb([(x + sx * 1.65 * k * r, v(2.7)), (x + sx * 2.05 * k * r, v(4.8)), (x + sx * 1.75 * k * r, v(6.8) if r <= 40 else low)],
-               r * .55 * k, tone)
-    p.poly([(x - .38 * r, y + .7 * r), (x + .38 * r, y + .7 * r), (x + .42 * r, y + 1.6 * r),
-            (x - .42 * r, y + 1.6 * r)], "#ffffff", INK, lw)
-    p.oval(x, y - .08 * r, 1.04 * r, 1.12 * r, "#4b5b69", INK, lw)
-    p.oval(x + face * .1 * r, y + .14 * r, .86 * r, .94 * r, "#ffffff", INK, lw)
-    if r < 26:
+def _person(p, x, y, r, face, wear, child=False, mood="무표정", hair="짧은 머리", gear="없음", pose="서 있음"):
+    """먹선 인물. 얼굴은 비워 두고 머리 모양, 자세, 최소한의 표정으로 읽히게 한다.
+    기준은 오른쪽을 보는 비스듬한 옆얼굴이며 (x, y)는 머리 중심, r은 머리 크기다."""
+    kv, kh = (.66, .8) if child else (1, 1)
+
+    def P(*q):  # 목 아래는 어린이일 때 줄인다
+        q = [(a, b - .26 if b > 1.3 else b) for a, b in q]
+        return [(x + face * a * (kh if b > 1.3 else 1) * r, y + (b if b <= 1.5 else 1.5 + (b - 1.5) * kv) * r) for a, b in q]
+    far, back = r <= 40, pose == "뒷모습"
+    w = max(2.2, min(8, r / 13))
+    dark = wear == INK
+    seam = "#fbfbf8" if dark else INK
+    low = 7 if far else max(7, (H + 40 - y) / r / kv + 2)
+    long, bob = hair == "긴 머리", hair == "단발"
+    hairfill = dict(fill=INK, c=INK, w=w * .6, smooth=True)
+
+    if far and pose != "앉음":  # 다리와 신발
+        for a, b in ((-.62, -.5), (.5, .62)):
+            p.poly(P((a - .5, 6.4), (a + .5, 6.4), (b + .3, 12.7), (b - .3, 12.7)), INK if not dark and not child else "#9a9c97", INK, w * .8)
+            p.poly(P((b - .36, 12.5), (b + .3, 12.5), (b + .82, 13.1), (b - .36, 13.1)), INK, INK, w * .5)
+    if back:
+        p.poly(P((-.34, .7), (.34, .7), (.42, 1.7), (-.42, 1.7)), "#fbfbf8", INK, w)
+        p.poly(P((-.45, 1.5), (-1.25, 1.85), (-1.72, 2.5), (-1.78, 4.4), (-1.5, low), (1.5, low), (1.78, 4.4), (1.72, 2.5), (1.25, 1.85), (.45, 1.5)), wear, INK, w, True, dark)
+        for a in (-1, 1):
+            p.line(ink.curve(P((a * 1.12, 3.1), (a * 1.2, 4.6), (a * 1.08, min(low, 6.6)))), seam, w * .7)
+        d = 3.1 if long else 1.5 if bob else .95
+        p.poly(P((0, -1.18), (.62, -1.0), (.98, -.35), (1.0 if d > 1 else .82, min(d * .62, 1.5)), (.72 if d > 1 else .5, d), (0, d + .1), (-.72 if d > 1 else -.5, d), (-1.0 if d > 1 else -.82, min(d * .62, 1.5)), (-.98, -.35), (-.62, -1.0)), **hairfill)
+        if r > 16:
+            for a in (-.45, .05, .5):
+                p.line(ink.curve(P((a * .7, -.75), (a * 1.1, .1), (a * 1.15, d * .8))), "#fbfbf8", max(1.4, w * .35))
         return
-    fx = x + face * .2 * r
-    for sx in (-1, 1):
-        ex = fx + sx * .34 * r
-        p.oval(ex, y + .08 * r, .13 * r, .09 * r, "#ffffff", INK, lw * .8)
-        p.oval(ex + face * .03 * r, y + .08 * r, .065 * r, .08 * r, INK, None)
-        p.line([(ex - .16 * r, y - .12 * r), (ex + .16 * r, y - .15 * r)], INK, lw)
-    p.line([(fx, y + .12 * r), (fx + face * .09 * r + .02 * r, y + .4 * r), (fx - .04 * r, y + .42 * r)], INK, lw * .8)
-    if mood == "웃음":
-        p.d.chord([(fx - .3 * r) * S, (y + .4 * r) * S, (fx + .3 * r) * S, (y + .82 * r) * S], 0, 180, fill="#ffffff", outline=INK, width=int(lw * S))
-    elif mood == "놀람":
-        p.oval(fx, y + .68 * r, .12 * r, .15 * r, "#4b5b69", INK, lw)
-    elif mood == "눈물":
-        p.arc(fx, y + .76 * r, .2 * r, .12 * r, 190, 350, INK, lw)
-        for sx in (-1, 1):
-            p.oval(fx + sx * .36 * r, y + .32 * r, .06 * r, .1 * r, "#a9d3ee", INK, max(1.5, lw * .5))
+    # 얼굴 뒤 머리
+    if long:
+        p.poly(P((-.5, -1.0), (-1.05, -.3), (-1.12, .8), (-1.3, 1.9), (-1.05, 2.9), (-.4, 3.05), (.3, 2.5), (.95, 2.4), (1.02, 1.3), (.86, .3), (.8, -.5), (.3, -1.0)), **hairfill)
+    elif bob:
+        p.poly(P((-.5, -1.0), (-1.08, -.2), (-1.12, .7), (-.98, 1.32), (-.3, 1.28), (.5, 1.2), (.92, 1.22), (.96, .5), (.8, -.4), (.3, -1.0)), **hairfill)
+    # 목과 몸
+    p.poly(P((-.46, .5), (-.46, 1.2), (-.52, 1.75), (.36, 1.8), (.24, 1.2), (.26, .8)), "#fbfbf8", INK, w)
+    p.poly(P((-.44, .72), (-.1, 1.05), (.24, 1.02), (.25, 1.2), (-.2, 1.3)), "#c8c9c3", None)
+    phone = gear == "통화 중"
+    p.poly(P((-.5, 1.5), (-1.15, 1.8), (-1.68, 2.35), (-1.86, 3.6), (-1.8, 5.2), (-1.62, low), (1.42, low), (1.58, 5.2), (1.56, 3.6), (1.3, 2.3), (.85, 1.82), (.34, 1.56), (-.05, 2.15)), wear, INK, w, False, dark)
+    p.poly(P((-.52, 1.45), (-.05, 2.2), (-.42, 2.75), (-.86, 1.72)), wear, seam, w * .7)
+    p.poly(P((.34, 1.5), (-.05, 2.2), (.4, 2.65), (.7, 1.74)), wear, seam, w * .7)
+    p.line(P((-.02, 2.5), (.02, low)), seam, w * .6)
+    if not phone:
+        p.line(ink.curve(P((-1.12, 3.0), (-1.2, 4.4), (-1.06, min(low, 6.8)))), seam, w * .7)
+    p.line(ink.curve(P((1.0, 3.0), (1.08, 4.4), (.98, min(low, 6.8)))), seam, w * .7)
+    if far and pose != "앉음":
+        for a in (-1.62, 1.42):
+            p.oval(*P((a, 7.1))[0], .28 * r, .34 * r, "#fbfbf8", INK, w * .7)
+    # 얼굴
+    p.poly(P((-.62, -.6), (-.1, -.98), (.42, -.86), (.7, -.42), (.72, -.02), (.7, .3), (.6, .68), (.36, .98), (.1, 1.0), (-.32, .78), (-.62, .4)), "#fbfbf8", INK, w, True)
+    if r >= 24:  # 표정은 선 몇 개로만
+        q = w * .62
+        p.line(ink.curve(P((.36, .02), (.44, .32), (.3, .38))), INK, q * .9)
+        for a, l in ((-.06, .15), (.52, .1)):
+            if mood in ("눈 감음", "웃음"):
+                y0, y1 = (.02, .09) if mood == "눈 감음" else (.06, -.03)
+                p.line(ink.curve(P((a - l, y0), (a, y1), (a + l, y0))), INK, q)
+            else:
+                p.oval(*P((a, .04))[0], .05 * r, (.085 if mood == "놀람" else .06) * r, INK, None)
+            up = {"놀람": -.36, "눈물": -.26}.get(mood, -.22)
+            k = (.07 if a < .3 else -.07) if mood == "눈물" else 0
+            p.line(P((a - l * 1.15, up + k), (a + l * 1.15, up - k)), INK, q * 1.15)
+        if mood == "웃음":
+            p.line(ink.curve(P((.04, .6), (.24, .72), (.46, .58))), INK, q)
+        elif mood == "놀람":
+            p.oval(*P((.27, .66))[0], .065 * r, .085 * r, INK, None)
+        elif mood == "눈물":
+            p.line(ink.curve(P((.1, .7), (.26, .63), (.42, .69))), INK, q)
+            p.poly(P((-.07, .16), (-.01, .3), (-.07, .36), (-.13, .3)), "#8fb3cf", INK, max(1.2, q * .4), True)
+        else:
+            p.line(P((.12, .66), (.4, .65)), INK, q)
+    # 앞머리
+    if hair == "짧은 머리":
+        p.poly(P((-.56, .42), (-.86, .1), (-.98, -.45), (-.72, -.98), (-.15, -1.26), (.42, -1.18), (.8, -.82), (.78, -.42), (.5, -.62), (.1, -.7), (-.28, -.5), (-.4, -.12), (-.44, .16)), **hairfill)
     else:
-        p.line([(fx - .18 * r, y + .64 * r), (fx, y + .67 * r), (fx + .2 * r, y + .63 * r)], INK, lw)
+        e = 1.7 if long else 1.05
+        p.poly(P((-.1, -1.22), (-.72, -.98), (-1.06, -.3), (-1.08, .5), (-1.0, e), (-.62, e + .1), (-.5, .5), (-.42, -.05), (-.12, -.5), (.2, -.84)), **hairfill)
+        p.poly(P((-.1, -1.22), (.2, -.84), (.5, -.55), (.74, -.1), (.8, .5), (.96, .3), (.92, -.5), (.56, -1.08)), **hairfill)
+    if r >= 40:
+        for a in (0, .2):
+            p.line(ink.curve(P((-.62 - a * .4, -.62 + a), (-.36, -.92 + a * .4), (.02, -1.02 + a * .25))), "#fbfbf8", max(1.5, w * .32))
+    if gear == "헤드셋":
+        p.line(ink.curve(P((-.62, .05), (-.86, -.6), (-.35, -1.22), (.3, -1.26))), "#fbfbf8", w * 2.1)
+        p.line(ink.curve(P((-.62, .05), (-.86, -.6), (-.35, -1.22), (.3, -1.26))), INK, w * 1.05)
+        u, v = P((-.6, .16))[0]
+        p.oval(u, v, .27 * r, .34 * r, "#fbfbf8", INK, w); p.oval(u, v, .13 * r, .18 * r, INK, None)
+        if r > 14:
+            p.line(ink.curve(P((-.52, .46), (-.3, .84), (.1, .86))), INK, w * .9); p.oval(*P((.13, .85))[0], .09 * r, .07 * r, INK, None)
+    if phone:  # 가까운 손으로 귀에 댄 전화
+        p.poly(P((-1.2, 1.95), (-1.8, 2.5), (-2.75, 4.0), (-2.62, 4.55), (-2.1, 4.5), (-1.2, 3.5)), wear, INK, w, True, dark)
+        p.poly(P((-2.75, 4.2), (-2.2, 4.62), (-.72, 1.3), (-1.2, 1.0)), wear, INK, w)
+        p.poly(P((-.92, -.42), (-.62, -.5), (-.4, .74), (-.72, .84)), INK, "#fbfbf8", w * .5)
+        p.poly(P((-1.2, 1.12), (-1.24, .6), (-1.0, .12), (-.74, .02), (-.62, .3), (-.6, .7), (-.7, 1.2)), "#fbfbf8", INK, w, True)
+        for b in (.2, .42, .64):
+            p.line(P((-.92, b + .03), (-.6, b)), INK, w * .6)
 
 
 def _object(p, name, x, y, k):
@@ -280,6 +416,38 @@ def _object(p, name, x, y, k):
         p.line([(x - 170 * k, y + 22 * k), (x + 96 * k, y + 22 * k)], INK, 4)
         for dx in (-100, 85):
             p.oval(x + dx * k, y + 64 * k, 28 * k, 28 * k, "#4b5b69", INK, 4); p.oval(x + dx * k, y + 64 * k, 10 * k, 10 * k, "#ffffff", None)
+    elif name == "모니터":
+        box(16, 34, "#8a959f", dy=112 * k); box(62, 7, "#59656f", dy=146 * k)
+        box(150, 98, "#36424d"); box(138, 86, "#f7f9fa"); box(138, 11, "#c9d0d5", dy=-75 * k)
+        for j in range(5):
+            yy = y + (-46 + j * 25) * k
+            if j == 2:
+                p.poly([(x - 132 * k, yy - 11 * k), (x + 132 * k, yy - 11 * k), (x + 132 * k, yy + 11 * k), (x - 132 * k, yy + 11 * k)], "#f6d9d5", RED, 3)
+            for a, b in ((-122, -70), (-54, 40), (62, 118)):
+                p.line([(x + a * k, yy), (x + b * k, yy)], RED if j == 2 else "#9aa5ae", 6 * k)
+    elif name in ("노트", "지운 노트"):
+        p.poly([(x - 118 * k, y - 92 * k), (x + 118 * k, y - 84 * k), (x + 126 * k, y + 98 * k), (x - 126 * k, y + 94 * k)], "#59656f", INK, 4)
+        p.poly([(x - 110 * k, y - 86 * k), (x, y - 80 * k), (x, y + 88 * k), (x - 117 * k, y + 86 * k)], "#ffffff", INK, 3)
+        p.poly([(x, y - 80 * k), (x + 111 * k, y - 78 * k), (x + 118 * k, y + 90 * k), (x, y + 88 * k)], "#f1f2f1", INK, 3)
+        for j in range(6):
+            yy = y + (-58 + j * 24) * k
+            p.line([(x - 96 * k, yy), (x - (18 if j % 3 else 40) * k, yy + 2 * k)], "#59656f", 4 * k)
+            if j != 2 or name == "노트":
+                p.line([(x + 18 * k, yy + 2 * k), (x + (96 if j % 2 else 72) * k, yy + 3 * k)], "#59656f", 4 * k)
+        if name == "지운 노트":
+            p.line([(x + 18 * k, y - 8 * k), (x + 66 * k, y - 7 * k)], INK, 15 * k)
+        else:
+            p.line([(x + 82 * k, y - 66 * k), (x + 89 * k, y - 58 * k), (x + 103 * k, y - 76 * k)], RED, 6 * k)
+        p.line([(x + 80 * k, y + 60 * k), (x + 172 * k, y - 34 * k)], INK, 13 * k)
+        p.line([(x + 84 * k, y + 56 * k), (x + 170 * k, y - 32 * k)], RED, 8 * k)
+    elif name == "커피메이커":
+        box(92, 112, "#59656f"); box(92, 24, "#36424d", dy=-90 * k)
+        p.oval(x + 58 * k, y - 90 * k, 11 * k, 11 * k, "#f7f9fa", INK, 3)
+        box(62, 62, "#c9d0d5", dy=22 * k); box(17, 10, "#36424d", dy=-32 * k)
+        p.line([(x, y - 20 * k), (x, y + 30 * k)], "#36424d", 5 * k)
+        p.poly([(x - 31 * k, y + 22 * k), (x + 31 * k, y + 22 * k), (x + 26 * k, y + 82 * k), (x - 26 * k, y + 82 * k)], "#ffffff", INK, 4)
+        p.oval(x - 42 * k, y - 27 * k, 11 * k, 8 * k, "#1b2228", None); p.oval(x - 31 * k, y - 21 * k, 6 * k, 5 * k, "#1b2228", None)
+        p.oval(x - 38 * k, y - 25 * k, 30 * k, 26 * k, None, RED, 4)
     elif name == "카메라":
         box(38, 14, "#4b5b69", dy=-70 * k); box(105, 60)
         p.oval(x, y, 45 * k, 45 * k, "#4b5b69", INK, 4); p.oval(x, y, 24 * k, 24 * k, "#d5e8f5", INK, 3)
@@ -338,7 +506,12 @@ def draw(cut: dict) -> Image.Image:
             _object(p, obj, W - x if n and x != W / 2 else (W * .76 if n else x), H * .5, .8 if n else 1.3)
     else:
         hz = {"하이앵글": 160, "로우앵글": 450}.get(angle, 335 if i < 3 else 360)
-        _background(p, place, night, hz)
+        if place == "화장실" and i < 3:
+            place = "실내"
+        crowd = n if place == "사무실" and n >= 3 else 0
+        _background(p, place, night, hz, crowd)
+        if crowd:
+            n, obj = 0, "없음"
         if effect == "젤리 바닥":
             _jelly(p, hz)
         if i <= 2:
@@ -366,18 +539,32 @@ def draw(cut: dict) -> Image.Image:
             if effect == "반짝임":
                 _spark(p, ox, oy, 125 * k)
             _object(p, obj, ox, oy, k)
+        sit = cut["pose"] == "앉음"
+        if sit and i <= 2:
+            y += (1.6 if child else 2.6) * r
         for j in reversed(range(n)):
             px = x if n == 1 else x + (j - (n - 1) / 2) * gap
+            h = cut["hair"] if j == 0 else ["짧은 머리", "단발", "긴 머리"][(j + HAIRS.index(cut["hair"])) % 3 if n > 2 else (HAIRS.index(cut["hair"]) == 0)]
             _person(p, px, y, r, (1 if j < n / 2 else -1) if n >= 2 else (1 if x < W * .6 else -1),
-                    ["#ffffff", "#d5e8f5", CANDY[1], "#ffffff", CANDY[2]][j], child, cut["mood"])
+                    (["#ffffff", "#d5e8f5", CANDY[1], "#ffffff", CANDY[2]] if child else [{"긴 머리": "#9a9c97", "단발": "#fbfbf8", "짧은 머리": INK}[h]] * 5)[j],
+                    child, cut["mood"] if j == 0 or child else "무표정",
+                    h, cut["gear"], cut["pose"])
+            if sit and i <= 2:  # 책상
+                ty, by = y + (4 if child else 5.6) * r, feet
+                p.poly([(px - 3 * r, ty), (px + 3 * r, ty), (px + 3 * r, by), (px - 3 * r, by)], "#aeb6ba", INK, 2.5)
+                p.poly([(px - 3.3 * r, ty - .5 * r), (px + 3.3 * r, ty - .5 * r), (px + 3.3 * r, ty), (px - 3.3 * r, ty)], "#eceeee", INK, 2.5)
+        if sit and i in (3, 4):
+            ty = H * (.84 if i == 3 else .92)
+            p.poly([(0, ty), (W, ty), (W, H), (0, H)], "#eceeee", INK, 4)
+            p.line([(0, ty + 16), (W, ty + 16)], "#aeb6ba", 4)
         if obj != "없음" and obj not in BIG and n:
             k = [.12, .2, .3, .55, .7, .8, .9][i]
             _object(p, obj, min(W - 120, x + 4.6 * r) if x < W * .6 else max(120, x - 4.6 * r),
-                    min(y + 5.5 * r, H * .76), k)
+                    H * .84 - 46 * k if sit and i == 3 else min(y + 5.5 * r, H * .76), k)
         if angle == "오버숄더":
             sx = W * .1 if x >= W * .5 else W * .9
-            p.oval(sx, H * .98, 235, 190, "#4b5b69", INK, 5)
-            p.oval(sx, H * .5, 92, 112, "#5d6d7b", INK, 5)
+            p.oval(sx, H * .98, 235, 190, INK, INK, 5)
+            p.oval(sx, H * .5, 92, 112, INK, "#fbfbf8", 3)
         if angle == "시점샷":
             for ax, sx in ((70, 1), (W - 70, -1)):
                 for ay, sy in ((60, 1), (H - 60, -1)):
@@ -389,6 +576,22 @@ def draw(cut: dict) -> Image.Image:
         ox, oy = (big.width - W * S) // 2, (big.height - H * S) // 2
         p.im = big.crop((ox, oy, ox + W * S, oy + H * S))
         p.d = ImageDraw.Draw(p.im)
+
+    if effect == "그늘":  # 인물 둘레만 남기고 가장자리를 빗금으로 누른다
+        rx, ry, cy = 330, 250, H * .5
+        for t in range(-H, W, 17):
+            seg = []
+            for j in range(0, H + 1, 9):
+                u, v = t + (H - j), j
+                d = ((u - x) / rx) ** 2 + ((v - cy) / ry) ** 2
+                if 0 <= u <= W and d > 1 + .16 * p.r.random():
+                    seg.append((u, v))
+                elif len(seg) > 2:
+                    p.line(seg, INK, 2.6); seg = []
+                else:
+                    seg = []
+            if len(seg) > 2:
+                p.line(seg, INK, 2.6)
 
     # 카메라 움직임은 콘티 관례대로 빨간 화살표로 표시
     if move == "팬":
@@ -406,9 +609,10 @@ def draw(cut: dict) -> Image.Image:
     elif move == "핸드헬드":
         p.line([(W * .34 + t, H - 36 + 12 * math.sin(t / 13)) for t in range(0, 310, 5)], RED, 6)
     if move != "고정":
+        p.d.rectangle([(W / 2 - 70) * S, 12 * S, (W / 2 + 70) * S, 52 * S], fill="#fbfbf8")
         p.text(W / 2, 32, move, 28, RED)
     im = p.im.resize((W, H), Image.LANCZOS)
-    ImageDraw.Draw(im).rectangle([0, 0, W - 1, H - 1], outline=INK, width=5)
+    ImageDraw.Draw(im).rectangle([0, 0, W - 1, H - 1], outline=INK, width=6)
     return im
 
 

@@ -1,15 +1,18 @@
 """JJ 스타씬: 이야기를 시나리오, 콘티, AI 영상 프롬프트로 잇는 수업용 창작 도구"""
 import base64
 import hashlib
+import html
+import json
 import re
 
 import pandas as pd
 import streamlit as st
 
 import ai
+import art
 import core
 import sketch
-from sample import CREDIT, SAMPLE
+from sample import SAMPLE, SAMPLES, credit
 
 st.set_page_config(page_title="JJ 스타씬", page_icon="🎬", layout="wide")
 
@@ -21,16 +24,28 @@ S.setdefault("step", STEPS[0])
 P = S.p
 
 st.markdown("""<style>
+@import url("https://fonts.googleapis.com/css2?family=Gaegu:wght@700&family=Nanum+Pen+Script&display=swap");
 .block-container{max-width:1180px;padding-top:3.2rem}
-.sf-hero{background:#a9d3ee;color:#1d2831;padding:30px 30px 26px;border-radius:6px;margin-bottom:18px}
-.sf-hero h1{font-size:clamp(34px,5vw,54px);line-height:1.05;margin:0 0 8px;padding:0;color:#1d2831;font-weight:800;letter-spacing:-.02em}
-.sf-hero p{font-size:18px;margin:0 0 20px;color:#1d2831;word-break:keep-all}
-.sf-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-.sf-strip figure{margin:0}.sf-strip figcaption{font-size:15px;font-weight:700;margin-top:7px;color:#1d2831}
-.sf-fr{aspect-ratio:16/9;background:#fff;border:3px solid #1d2831;overflow:hidden;padding:9px 11px;font-size:clamp(12px,1.25vw,15px);line-height:1.45;color:#1d2831;word-break:keep-all}
-.sf-fr.im{padding:0}.sf-fr img{width:100%;height:100%;object-fit:cover;display:block}
-.sf-fr.pen{color:#1f6fa8}.sf-fr.pr{background:#1d2831;color:#fff}
-@media(max-width:700px){.sf-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.sf-hero{padding:20px 16px}}
+.cover{position:relative;aspect-ratio:1500/960;margin:0 0 6px;background:#fff}
+.cover img{position:absolute;height:auto}.cover .bits{inset:0;width:100%}
+.say{font-family:Gaegu,"Nanum Pen Script",cursive;color:#38383a;margin:0 0 26px;text-align:center}
+.say b{display:block;font-size:clamp(28px,3.6vw,42px);line-height:1.2;font-weight:700;word-break:keep-all}
+.say span{font-size:clamp(18px,2vw,22px);line-height:1.4;word-break:keep-all}
+.head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:22px;align-items:center;margin:0 0 22px;padding:0 6px 12px;background:#fff;border-bottom:6px solid #1e88e5;border-radius:0 0 12px 4px/0 0 5px 7px}
+.head img{height:118px;width:auto;display:block}
+.head h2{word-break:keep-all;font-family:Gaegu,"Nanum Pen Script",cursive;font-weight:700;font-size:clamp(42px,5.2vw,60px);line-height:1;margin:0;padding:0;color:#38383a}
+.head dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 12px;align-items:baseline;max-width:280px;color:#38383a}
+.head dt{font-size:13px}.head dd{margin:0;font-family:Gaegu,cursive;font-weight:700;font-size:21px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.film{background:#17191b;padding:20px 10px;margin:4px 0 12px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;
+background-image:repeating-linear-gradient(90deg,transparent 0 9px,#fff 9px 19px,transparent 19px 28px),repeating-linear-gradient(90deg,transparent 0 9px,#fff 9px 19px,transparent 19px 28px);background-size:100% 8px;background-position:0 6px,0 calc(100% - 6px);background-repeat:no-repeat}
+.film img{width:100%;display:block}
+.st-key-steps [data-testid="stImage"] img{height:112px;width:auto!important;max-width:none}
+@media(max-width:700px){.cover{aspect-ratio:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 14px;align-items:center;margin-bottom:14px}
+.cover img{position:static;width:100%!important}.cover img.logo{grid-column:1/4}.cover img.wide{display:none}.cover .camera,.cover .popcorn,.cover .trophy,.cover .tv{padding:0 8%}
+.head{grid-template-columns:auto minmax(0,1fr);gap:14px}.head img{height:78px}.head dl{display:none}.head h2{font-size:clamp(34px,10vw,46px)}.st-key-steps [data-testid="stImage"] img{height:92px}}
+[data-testid="stBaseButton-primary"]{background:#c62f25;border-color:#c62f25;color:#fff}
+[data-testid="stBaseButton-primary"]:hover{background:#a5251c;border-color:#a5251c;color:#fff}
+@media(max-width:700px){.sf-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.sf-strip figure:first-child{grid-column:1/3;grid-row:auto}.sf-strip figure:last-child{display:none}.sf-strip figure:nth-child(4){display:none}.sf-strip figcaption{font-size:14px}.sf-hero{padding:24px 16px}}
 </style>""", unsafe_allow_html=True)
 
 
@@ -74,18 +89,22 @@ def filename(ext):
 
 @st.cache_data(max_entries=300, show_spinner=False)
 def picture(js):
-    import json
     return core.cut_image(json.loads(js))
 
 
 def show_cut(c):
-    import json
     st.image(picture(json.dumps(c, sort_keys=True)), width="stretch")
 
 
 @st.cache_data(max_entries=20, show_spinner=False)
 def pdf(raw, _p):
     return core.make_pdf(_p)
+
+
+def scene_head(name):
+    """단계마다 슬레이트 모양 제목을 단다."""
+    st.markdown(f"""<div class="head"><img alt="" src="{art.uri(art.icon(name))}"><h2>{name}</h2>
+<dl><dt>TITLE</dt><dd>{html.escape(P["title"] or "내 첫 작품")}</dd><dt>DIRECTOR</dt><dd>{html.escape(P["nick"] or "나")}</dd></dl></div>""", unsafe_allow_html=True)
 
 
 # ── 왼쪽 메뉴 ──
@@ -118,21 +137,20 @@ with st.sidebar:
 st.segmented_control("단계", STEPS, key="step", required=True, label_visibility="collapsed")
 step = S.step or STEPS[0]
 if P["sample"] and step != "시작":
-    st.info(f"예시 작품 '젤리학교'를 보고 있어요. {CREDIT}")
+    st.info(f"예시 작품 「{P['title']}」. {credit(P['title'])}")
 
 
 # ── 시작 ──
 if step == "시작":
-    ex = core.clean_cut(SAMPLE["cuts"][-1])
-    img = base64.b64encode(picture(__import__("json").dumps(ex, sort_keys=True))).decode()
-    st.markdown(f"""<div class="sf-hero"><h1>JJ 스타씬</h1>
-<p>수퍼스타의 첫 장면을 쓰다. 전주대학교 영화방송학과 학생을 위한 시나리오·콘티 창작 도구</p>
-<div class="sf-strip">
-<figure><div class="sf-fr pen">왜 나한테만<br>이런 게 보이지?</div><figcaption>이야기</figcaption></figure>
-<figure><div class="sf-fr"><b>S#10. 운동장</b><br>운동장 전체가 흔들리더니 젤리처럼 출렁인다!</div><figcaption>시나리오</figcaption></figure>
-<figure><div class="sf-fr im"><img alt="젤리로 변한 운동장에 아이들이 선 콘티" src="data:image/png;base64,{img}"></div><figcaption>콘티</figcaption></figure>
-<figure><div class="sf-fr pr">Long shot, high angle, slow zoom out...</div><figcaption>영상 프롬프트</figcaption></figure>
-</div></div>""", unsafe_allow_html=True)
+    st.markdown(art.cover() + '<div class="say"><b>문장을 장면으로, 장면을 샷으로</b><span>전주대학교 영화방송학과 학생을 위한 시나리오·콘티 창작 도구</span></div>', unsafe_allow_html=True)
+    with st.container(key="steps"):
+        cols = st.columns(4)
+        for col, (name, text) in zip(cols, [("이야기", "네 가지 질문에 내가 먼저 답한다"), ("시나리오", "지문, 행동, 대사로 쓴다"),
+                                            ("콘티", "샷과 앵글을 고르고 이유를 적는다"), ("영상 프롬프트", "컷마다 영상 AI용 문장을 만든다")]):
+            with col:
+                st.image(art.icon(name), width="content")
+                st.button(name, key=f"go_{name}", on_click=go, args=(name,), width="stretch")
+                st.caption(text)
     a, b = st.columns(2)
     with a:
         st.subheader("내 이야기로 시작하기")
@@ -145,15 +163,18 @@ if step == "시작":
             st.button("새 작품 만들기", type="primary", on_click=go, args=("이야기",))
     with b:
         st.subheader("완성된 예시 먼저 보기")
-        st.write("초등학생들이 실제 영화로 촬영한 시나리오 '젤리학교'로 전체 단계를 둘러봅니다. AI 사용량이 줄지 않아요.")
+        shots = [base64.b64encode(picture(json.dumps(core.clean_cut(SAMPLE["cuts"][n]), sort_keys=True))).decode() for n in (5, 9, 10)]
+        st.markdown('<div class="film">' + "".join(f'<img alt="「나의 민원 일지」 콘티" src="data:image/png;base64,{x}">' for x in shots) + "</div>", unsafe_allow_html=True)
+        st.write("소설이 시나리오와 콘티로 바뀌는 과정을 봅니다. AI 사용량이 줄지 않아요.")
+        pick = st.radio("예시 고르기", list(SAMPLES), captions=["출간 소설을 각색한 드라마", "실제 촬영된 어린이 판타지"], label_visibility="collapsed")
         mine = bool((P["title"] or P["hero"] or P["script"]) and not P["sample"])
         ok = st.checkbox("하던 작품을 닫고 예시 열기") if mine else True
-        st.button("예시 작품 열기", disabled=not ok, on_click=lambda: swap(core.from_sample(SAMPLE), "콘티"))
+        st.button("예시 작품 열기", disabled=not ok, on_click=lambda: swap(core.from_sample(SAMPLES[pick]), "콘티"))
     st.caption("수업을 위해 교수자가 만든 도구이며, 전주대학교의 공식 서비스가 아닙니다.")
 
 # ── 이야기 ──
 elif step == "이야기":
-    st.header("이야기")
+    scene_head("이야기")
     if not P["sample"] and not P["pre"]:
         with st.expander("시작 전 자기 점검 (1분)", expanded=not P["hero"]):
             st.caption("완성한 뒤 같은 문항에 다시 답해서 무엇이 늘었는지 비교합니다. 1 전혀 아니다, 5 매우 그렇다")
@@ -197,7 +218,7 @@ elif step == "이야기":
 
 # ── 시나리오 ──
 elif step == "시나리오":
-    st.header("시나리오")
+    scene_head("시나리오")
     full = all(P[k].strip() for k in ("hero", "want", "block", "change"))
     if not full:
         st.info("AI 초안은 '이야기'의 네 가지 질문에 모두 답해야 쓸 수 있어요. 직접 쓰는 것은 지금도 됩니다.")
@@ -230,6 +251,11 @@ elif step == "시나리오":
     n = core.changed(P["ai"].get("script"), P["script"])
     if n is not None:
         st.caption(f"AI 초안에서 {n}% 달라졌어요.")
+    rows = core.breakdown(P)
+    if rows:
+        st.subheader("장면 구분표")
+        st.caption("시나리오의 'S#번호. 장소 / 시간'과 콘티를 읽어 자동으로 모읍니다. 장소별로 묶으면 촬영 순서를 짤 수 있어요.")
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
     with st.expander("고칠 때 확인할 것"):
         st.markdown("- 주인공이 원하는 것이 첫 장면에서 보이나요?\n- 감정을 말로 설명한 대사가 있나요? 행동으로 바꿔 보세요.\n"
                     "- 대사를 소리 내어 읽었을 때 그 인물의 말처럼 들리나요?\n- 우리가 실제로 구할 수 있는 장소와 소품인가요?\n- 없어도 이야기가 통하는 장면이 있나요?")
@@ -237,7 +263,7 @@ elif step == "시나리오":
 
 # ── 콘티 ──
 elif step == "콘티":
-    st.header("콘티")
+    scene_head("콘티")
     a, b = st.columns([3, 1])
     with a: field("text_input", "화면 분위기", "look_ko", max_chars=200, placeholder="예: 차분한 다큐 느낌, 낮은 채도")
     with b: count = st.number_input("컷 수", 3, 16, 8)
@@ -253,7 +279,7 @@ elif step == "콘티":
             swap(P)
             st.rerun()
     if P["cuts"]:
-        st.caption(f"{len(P['cuts'])}컷, 예상 길이 {sum(c['sec'] for c in P['cuts'])}초. "
+        st.caption(f"{len(P['cuts'])}컷, {sum(c['sec'] for c in P['cuts'])}초 분량을 담았어요. "
                    "그림은 샷 크기, 앵글, 움직임 값에 맞춰 앱이 직접 그립니다. 값을 바꾸면 그림도 바로 바뀌어요.")
 
     def move_cut(i, d):
@@ -286,10 +312,13 @@ elif step == "콘티":
                     field("selectbox", "인물 수", "people", c, f"people{i}", options=[0, 1, 2, 3, 4, 5])
                     field("selectbox", "인물 나이", "age", c, f"age{i}", options=sketch.AGES)
                     field("selectbox", "표정", "mood", c, f"mood{i}", options=sketch.MOODS)
+                    field("selectbox", "자세", "pose", c, f"pose{i}", options=sketch.POSES)
                     field("selectbox", "위치", "position", c, f"position{i}", options=sketch.POSITIONS)
                 with x[3]:
                     field("selectbox", "소품", "object", c, f"object{i}", options=sketch.OBJECTS)
                     field("selectbox", "효과", "effect", c, f"effect{i}", options=sketch.EFFECTS)
+                    field("selectbox", "머리", "hair", c, f"hair{i}", options=sketch.HAIRS)
+                    field("selectbox", "착용·행동", "gear", c, f"gear{i}", options=sketch.GEARS)
                 field("text_area", "영어 장면 묘사 (영상 프롬프트에 들어가요)", "prompt_en", c, f"prompt{i}", height=80, max_chars=1000)
                 pic = st.file_uploader("직접 그린 그림, 현장 사진, 다른 AI로 만든 이미지 넣기", type=["png", "jpg", "jpeg", "webp"], key=f"pic{i}_{S.ver}")
                 if pic and S.get(f"seen{i}_{S.ver}") != pic.file_id:
@@ -324,7 +353,7 @@ elif step == "콘티":
 
 # ── 영상 프롬프트 ──
 elif step == "영상 프롬프트":
-    st.header("영상 프롬프트")
+    scene_head("영상 프롬프트")
     if not P["cuts"]:
         st.info("콘티를 먼저 만들면 컷마다 프롬프트가 자동으로 나와요.")
         st.button("콘티로 가기", on_click=go, args=("콘티",))
@@ -347,7 +376,7 @@ elif step == "영상 프롬프트":
 
 # ── 저장·출력 ──
 elif step == "저장·출력":
-    st.header("저장·출력")
+    scene_head("저장·출력")
     have = [("기획", bool(P["hero"])), ("시놉시스", bool(P["synopsis"])), ("시나리오", bool(P["script"])), ("콘티", bool(P["cuts"]))]
     lack = [a for a, b in have if not b]
     if lack:
@@ -374,7 +403,7 @@ elif step == "저장·출력":
 
 # ── 창작 기록 ──
 elif step == "창작 기록":
-    st.header("창작 기록")
+    scene_head("창작 기록")
     st.write("AI가 쓴 초안과 지금 작품을 비교해 내가 무엇을 바꿨는지 보여 줍니다. 숫자는 글자가 달라진 정도이고 작품의 점수가 아닙니다.")
     s = core.summary(P)
     a, b, c = st.columns(3)
@@ -403,7 +432,7 @@ elif step == "창작 기록":
 
 # ── 수업 모아보기 ──
 else:
-    st.header("수업 모아보기")
+    scene_head("수업 모아보기")
     st.write("학생들이 낸 작품 파일(.json)을 한꺼번에 올리면 결과를 표로 모읍니다. 올린 파일은 이 화면에서만 읽고 서버에 저장하지 않습니다.")
     files = st.file_uploader("작품 파일 여러 개 올리기", type="json", accept_multiple_files=True)
     rows, bad, seen, pre, post = [], [], set(), [], []

@@ -41,7 +41,11 @@ GOOGLE_API_KEY = "새로 발급한 Gemini 키"
 |---|---|
 | `app.py` | 화면 |
 | `ai.py` | Gemini 지시문과 연결 |
+| `art.py` | 표지와 단계별 크레용 그림 |
+| `ink.py` | 콘티의 먹선 |
 | `sketch.py` | 콘티 그림을 그리는 코드 |
 | `core.py` | 저장, 창작 기록, PDF |
-| `sample.py` | 예시 작품 '젤리학교' (성과 학교 이름은 뺐습니다) |
+| `sample.py` | 예시 작품 목록 |
+| `minwon.py` | 대표 예시 「나의 민원 일지」. 글의 저작권은 최현경에게 있습니다 |
+| `jelly.py` | 두 번째 예시 '젤리학교' (성과 학교 이름은 뺐습니다) |
 | `NanumGothic*.ttf` | 나눔고딕 (SIL Open Font License) |
