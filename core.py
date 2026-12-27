@@ -99,7 +99,7 @@ def load(raw: bytes):
                 {"question": str(q.get("question", ""))[:500], "why": str(q.get("why", ""))[:500]}
                 for q in c.get("questions", [])[:5]]}
         p["ko_notes"] = [[str(x)[:300] for x in r[:2]] for r in d.get("ko_notes") or [] if len(r) == 2][:8]
-        p["lang"] = d.get("lang") if d.get("lang") in ("ko", "en", "zh", "vi") else "ko"
+        p["lang"] = d.get("lang") if d.get("lang") in ("ko", "en", "zh", "vi", "my", "uz") else "ko"
         p["sample"] = bool(d.get("sample"))
         return p
     except Exception:
@@ -198,7 +198,7 @@ def cut_changes(p):
 def summary(p):
     cc = cut_changes(p)
     avg = lambda v: round(sum(v) / len(v), 2) if v else None
-    return {"닉네임": p["nick"] or "(없음)", "언어": {"en": "English", "zh": "中文", "vi": "Tiếng Việt"}.get(p["lang"], "한국어"), "작품": p["title"] or "(제목 없음)", "컷 수": len(p["cuts"]),
+    return {"닉네임": p["nick"] or "(없음)", "언어": {"en": "English", "zh": "中文", "vi": "Tiếng Việt", "my": "မြန်မာ", "uz": "Oʻzbekcha"}.get(p["lang"], "한국어"), "작품": p["title"] or "(제목 없음)", "컷 수": len(p["cuts"]),
             "시놉시스 수정 %": changed(p["ai"].get("synopsis"), p["synopsis"]),
             "시나리오 수정 %": changed(p["ai"].get("script"), p["script"]),
             "바꾼 컷": cc[0] if cc else None, "AI 제안 컷": cc[1] if cc else None,
@@ -208,7 +208,7 @@ def summary(p):
 # ── 촬영용 장면 구분표 ──
 def is_dialogue(block):
     first = block[0].strip()
-    return len(block) > 1 and len(first) <= (12 if re.search(r"[가-힣一-鿿]", first) else 26) and not re.search(r"[.!?:,\[\]#]", first)
+    return len(block) > 1 and len(first) <= (12 if re.search(r"[가-힣一-鿿]", first) else 26) and not re.search(r"[.!?:,၊။\[\]#]", first)
 
 
 def blocks(text):
@@ -257,21 +257,35 @@ def make_pdf(p):
     ink, gray, red = (29, 40, 49), (95, 108, 118), (198, 47, 37)
     # 글꼴에 없는 이모지 등은 PDF에서 빈칸으로 바꾼다
     have = {}
-    for name, file in (("V", "NotoSans.ttf"), ("C", "NotoSansSC.ttf")):  # 베트남어, 중국어
+    for name, file in (("V", "NotoSans.ttf"), ("C", "NotoSansSC.ttf"), ("M", "NotoSansMyanmar.ttf")):  # 베트남어·우즈베크어, 중국어, 미얀마어
         if (HERE / file).exists():
             f.add_font(name, "", str(HERE / file))
-    for name in ("N", "V", "C"):
+    for name in ("N", "V", "C", "M"):
         if name.lower() in f.fonts:
             have[name] = set(f.fonts[name.lower()].cmap)
 
+    anychar = set().union(*have.values()) | {0x200b}
+    f.set_fallback_fonts([n for n in ("V", "C", "M") if n in have], exact_match=False)  # 한 문장에 여러 글자가 섞여도 빈칸이 되지 않게 한다
+    try:
+        import uharfbuzz  # noqa: F401  버마 글자는 앞뒤 글자에 따라 모양이 바뀌어 이 라이브러리가 필요하다
+        shaping = True
+    except ImportError:
+        shaping = False
+
     def face(s):
+        if re.search(r"[က-႟]", s) and "M" in have and not re.search(r"[가-힣]", s):
+            return "M"
         if re.search(r"[가-힣]", s) or not any(ord(ch) not in have["N"] and ch.isalpha() for ch in s) and not re.search(r"[一-鿿]", s):
             return "N"
         return next((n for n in (("C", "V") if re.search(r"[一-鿿]", s) else ("V", "C")) if n in have), "N")
 
     def t(s, size=10.5, bold=False, color=ink, gap=2, w=0, lh=1.6):
         n = face(str(s))
-        s = "".join(ch if ch == "\n" or ord(ch) in have[n] else " " for ch in str(s))
+        s = "".join(ch if ch == "\n" or ord(ch) in anychar else " " for ch in str(s))
+        burmese = bool(re.search(r"[က-႟]", s))
+        if burmese:  # 버마어는 띄어쓰기가 적어 음절 사이에서 줄을 바꿀 수 있게 한다
+            s = re.sub(r"(?<=[က-႟])(?<!္)(?=[က-ဪဿ၎](?![့း]?[်္]))", "\u200b", s)
+        f.set_text_shaping(burmese and shaping)
         f.set_font(n, "B" if bold and n == "N" else "", size)
         f.set_text_color(*color)
         f.multi_cell(w, size * .3528 * lh, s, align="L", new_x="LMARGIN", new_y="NEXT", wrapmode="CHAR" if " " not in s else "WORD")

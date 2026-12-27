@@ -46,6 +46,7 @@ img.logo{width:100%;max-width:470px;display:block;margin:0 0 6px}
 .dots{display:flex;gap:6px}.dots i{flex:1;height:8px;border-radius:4px;background:#e6dcb4}.dots i.on{background:#c62f25}
 .say{font-family:Gaegu,"Nanum Pen Script",cursive;color:#38383a;margin:0 0 14px}
 .say b{display:block;font-size:clamp(28px,3.6vw,42px);line-height:1.2;font-weight:700;word-break:keep-all}
+.say.en b,.say.vi b,.say.my b,.say.uz b{font-size:clamp(26px,2.1vw,40px)}
 .say span{display:block;margin-top:8px;font-family:"Source Sans","Source Sans Pro","Noto Sans KR",sans-serif;font-size:17px;line-height:1.5;word-break:keep-all}
 .head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:22px;align-items:center;margin:0 0 22px;padding:0 6px 12px;background:#fff;border-bottom:6px solid #1e88e5;border-radius:0 0 12px 4px/0 0 5px 7px}
 .head img{height:118px;width:auto;display:block}
@@ -179,12 +180,14 @@ def pick():
 
 if S.step == "시작":
     with st.container(key="language"):
-        st.pills("🌐 언어를 고르세요 · Choose your language · 请选择语言 · Chọn ngôn ngữ", list(lang.LANGS), key=f"pick_{S.lang}_{S.ver}", default=S.lang,
+        st.pills("🌐 언어를 고르세요 · Choose your language · 请选择语言 · Chọn ngôn ngữ · ဘာသာစကား ရွေးပါ · Tilni tanlang", list(lang.LANGS), key=f"pick_{S.lang}_{S.ver}", default=S.lang,
                  on_change=pick, format_func=lang.LANGS.get)
 
 st.segmented_control(T("단계"), STEPS, key=f"nav_{S.step}", default=S.step if S.step in STEPS else None, on_change=nav, label_visibility="collapsed",
                      format_func=lambda x: T(x) if x == STEPS[0] else f"{STEPS.index(x)}  {T(x)}")
 step = S.step
+if lang.now() == "my":  # 버마 글자는 위아래로 길어 줄 간격을 넓힌다
+    st.markdown("<style>.say b{line-height:1.7!important}.head h2{font-size:clamp(28px,3.6vw,42px)!important;line-height:1.6!important}.head dd{font-size:16px!important;line-height:1.9!important}</style>", unsafe_allow_html=True)
 if step in GUIDE:
     n = STEPS.index(step)
     st.markdown('<div class="now"><div class="dots">' + "".join(f'<i class="{"on" if k <= n else ""}"></i>' for k in range(1, len(STEPS))) + "</div><p><b>"
@@ -197,7 +200,7 @@ if P["sample"] and step != "시작":
 if step == "시작":
     left, right = st.columns([5, 6], gap="large", vertical_alignment="center")
     with left:
-        st.markdown(f'<img class="logo" alt="JJ 스타씬" src="{art.uri(art.item("logo"))}"><div class="say"><b>' + T("문장을 장면으로, 장면을 샷으로") + "</b><span>"
+        st.markdown(f'<img class="logo" alt="JJ 스타씬" src="{art.uri(art.item("logo"))}"><div class="say {lang.now()}"><b>' + re.sub(r"([,，၊])\s*", r"\1<br>", T("문장을 장면으로, 장면을 샷으로"), count=1) + "</b><span>"
                     + T("전주대학교 영화방송학과 학생을 위한 시나리오·콘티 창작 도구") + "</span></div>", unsafe_allow_html=True)
         busy = bool(P["title"] or P["hero"] or P["script"])
         if busy:
