@@ -26,7 +26,7 @@ CHECKS = [
 ]
 TEXT = {"title": 60, "audience": 100, "topic": 300, "hero": 300, "want": 300, "block": 300, "change": 300, "memo": 1500,
         "logline": 400, "synopsis": 4000, "script": 15000, "look_ko": 200, "look_en": 500, "cast_en": 800,
-        "nick": 30, "review": 1000, "genre": 20}
+        "nick": 30, "script_ko": 15000, "review": 1000, "genre": 20}
 NEW_CUT = dict(scene="1", size="미디엄샷", angle="아이레벨", move="고정", sec=5, place="실내", time="낮", people=1,
                position="가운데", object="없음", age="어른", effect="없음", mood="무표정", hair="짧은 머리", gear="없음", pose="서 있음", action="", dialogue="", sound="", why="", prompt_en="", img="")
 CHOICES = dict(size=sketch.SIZES, angle=sketch.ANGLES, move=sketch.MOVES, place=sketch.PLACES, time=sketch.TIMES,
@@ -42,7 +42,7 @@ def now():
 
 def blank():
     p = {k: "" for k in TEXT}
-    p.update(genre="드라마", length=3, cuts=[], coach=None, pre=None, post=None, log=[], ai={}, sample=False)
+    p.update(genre="드라마", length=3, cuts=[], coach=None, pre=None, post=None, log=[], ai={}, ko_notes=[], lang="ko", sample=False)
     return p
 
 
@@ -98,6 +98,8 @@ def load(raw: bytes):
             p["coach"] = {"good": str(c.get("good", ""))[:500], "questions": [
                 {"question": str(q.get("question", ""))[:500], "why": str(q.get("why", ""))[:500]}
                 for q in c.get("questions", [])[:5]]}
+        p["ko_notes"] = [[str(x)[:300] for x in r[:2]] for r in d.get("ko_notes") or [] if len(r) == 2][:8]
+        p["lang"] = d.get("lang") if d.get("lang") in ("ko", "en", "zh", "vi") else "ko"
         p["sample"] = bool(d.get("sample"))
         return p
     except Exception:
@@ -145,7 +147,7 @@ def cut_image(c):
 # ── 영상 프롬프트: AI를 다시 부르지 않고 콘티 값으로 조립한다 ──
 EN = {
     "익스트림 롱샷": "extreme long shot", "롱샷": "long shot", "풀샷": "full shot", "미디엄샷": "medium shot",
-    "바스트샷": "medium close-up", "클로즈업": "close-up", "익스트림 클로즈업": "extreme close-up",
+    "웨이스트샷": "waist shot", "인서트샷": "insert shot of a detail", "바스트샷": "medium close-up", "클로즈업": "close-up", "익스트림 클로즈업": "extreme close-up",
     "아이레벨": "eye-level angle", "하이앵글": "high angle", "로우앵글": "low angle", "버즈아이": "bird's-eye view",
     "오버숄더": "over-the-shoulder", "시점샷": "point-of-view shot", "더치앵글": "dutch angle",
     "고정": "static camera", "팬": "slow pan", "틸트": "slow tilt", "줌인": "slow zoom in", "줌아웃": "slow zoom out",
@@ -196,7 +198,7 @@ def cut_changes(p):
 def summary(p):
     cc = cut_changes(p)
     avg = lambda v: round(sum(v) / len(v), 2) if v else None
-    return {"닉네임": p["nick"] or "(없음)", "작품": p["title"] or "(제목 없음)", "컷 수": len(p["cuts"]),
+    return {"닉네임": p["nick"] or "(없음)", "언어": {"en": "English", "zh": "中文", "vi": "Tiếng Việt"}.get(p["lang"], "한국어"), "작품": p["title"] or "(제목 없음)", "컷 수": len(p["cuts"]),
             "시놉시스 수정 %": changed(p["ai"].get("synopsis"), p["synopsis"]),
             "시나리오 수정 %": changed(p["ai"].get("script"), p["script"]),
             "바꾼 컷": cc[0] if cc else None, "AI 제안 컷": cc[1] if cc else None,
@@ -206,7 +208,7 @@ def summary(p):
 # ── 촬영용 장면 구분표 ──
 def is_dialogue(block):
     first = block[0].strip()
-    return len(block) > 1 and len(first) <= 12 and not re.search(r"[.!?:,\[\]#]", first)
+    return len(block) > 1 and len(first) <= (12 if re.search(r"[가-힣一-鿿]", first) else 26) and not re.search(r"[.!?:,\[\]#]", first)
 
 
 def blocks(text):
@@ -254,11 +256,23 @@ def make_pdf(p):
     f.set_auto_page_break(True, 18)
     ink, gray, red = (29, 40, 49), (95, 108, 118), (198, 47, 37)
     # 글꼴에 없는 이모지 등은 PDF에서 빈칸으로 바꾼다
-    have = set(f.fonts["n"].cmap) if "n" in f.fonts else None
+    have = {}
+    for name, file in (("V", "NotoSans.ttf"), ("C", "NotoSansSC.ttf")):  # 베트남어, 중국어
+        if (HERE / file).exists():
+            f.add_font(name, "", str(HERE / file))
+    for name in ("N", "V", "C"):
+        if name.lower() in f.fonts:
+            have[name] = set(f.fonts[name.lower()].cmap)
+
+    def face(s):
+        if re.search(r"[가-힣]", s) or not any(ord(ch) not in have["N"] and ch.isalpha() for ch in s) and not re.search(r"[一-鿿]", s):
+            return "N"
+        return next((n for n in (("C", "V") if re.search(r"[一-鿿]", s) else ("V", "C")) if n in have), "N")
 
     def t(s, size=10.5, bold=False, color=ink, gap=2, w=0, lh=1.6):
-        s = "".join(ch if ch == "\n" or have is None or ord(ch) in have else " " for ch in str(s))
-        f.set_font("N", "B" if bold else "", size)
+        n = face(str(s))
+        s = "".join(ch if ch == "\n" or ord(ch) in have[n] else " " for ch in str(s))
+        f.set_font(n, "B" if bold and n == "N" else "", size)
         f.set_text_color(*color)
         f.multi_cell(w, size * .3528 * lh, s, align="L", new_x="LMARGIN", new_y="NEXT", wrapmode="CHAR" if " " not in s else "WORD")
         f.ln(gap)
@@ -270,6 +284,24 @@ def make_pdf(p):
         f.set_draw_color(*ink)
         f.line(18, f.get_y() + 1.5, 192, f.get_y() + 1.5)
         f.ln(5)
+
+    def play(text):
+        for b in blocks(text):
+            if re.match(r"[Ss]#", b[0].strip()):
+                if f.get_y() > 245:
+                    f.add_page()
+                f.ln(3); t(b[0], 11.5, True, gap=2)
+                if b[1:]:
+                    t("\n".join(b[1:]), gap=3)
+            elif is_dialogue(b):
+                if f.get_y() > 255:
+                    f.add_page()
+                f.set_left_margin(52); f.set_right_margin(34); f.set_x(52)
+                t(b[0], 10.5, True, gap=0)
+                t("\n".join(b[1:]), gap=3)
+                f.set_left_margin(18); f.set_right_margin(18); f.set_x(18)
+            else:
+                t("\n".join(b), gap=3)
 
     f.add_page()
     if p["cuts"]:
@@ -294,32 +326,21 @@ def make_pdf(p):
         f.ln(3); head("시놉시스"); t(p["synopsis"], gap=4)
     if p["script"]:
         f.add_page(); head("시나리오")
-        for b in blocks(p["script"]):
-            if re.match(r"[Ss]#", b[0].strip()):
-                if f.get_y() > 245:
-                    f.add_page()
-                f.ln(3); t(b[0], 11.5, True, gap=2)
-                if b[1:]:
-                    t("\n".join(b[1:]), gap=3)
-            elif is_dialogue(b):
-                if f.get_y() > 255:
-                    f.add_page()
-                f.set_left_margin(52); f.set_right_margin(34); f.set_x(52)
-                t(b[0], 10.5, True, gap=0)
-                t("\n".join(b[1:]), gap=3)
-                f.set_left_margin(18); f.set_right_margin(18); f.set_x(18)
-            else:
-                t("\n".join(b), gap=3)
+        play(p["script"])
+        if p["script_ko"]:
+            f.add_page(); head("한국어 대본"); play(p["script_ko"])
         rows = breakdown(p)
         if rows:
             f.add_page(); head("장면 구분표")
             t("시나리오와 콘티에서 자동으로 모은 표입니다. 촬영 순서와 일정은 장소별로 묶어 정하세요.", 9, color=gray)
-            f.set_font("N", size=9); f.set_text_color(*ink); f.set_draw_color(150)
+            f.set_text_color(*ink); f.set_draw_color(150)
             with f.table(col_widths=(13, 52, 24, 44, 11, 17, 33), line_height=5.5, padding=1.2, text_align="LEFT") as tb:
                 for r in [list(rows[0])] + [list(map(str, r.values())) for r in rows]:
                     line = tb.row()
                     for c in r:
-                        line.cell(c)
+                        n = face(c)
+                        f.set_font(n, size=9)
+                        line.cell("".join(ch if ord(ch) in have[n] else " " for ch in c))
 
     if p["cuts"]:
         f.add_page(); head("콘티와 촬영 계획")

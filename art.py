@@ -245,14 +245,10 @@ def item(name):
 
 
 @lru_cache
-def cover():
-    """표지 HTML. 넓은 화면은 흩어 놓고, 휴대폰에서는 칸에 맞춰 줄을 세운다."""
-    out = "".join(f'<img class="{n}{"" if m else " wide"}" alt="{"JJ 스타씬" if n == "logo" else ""}" src="{uri(item(n))}" style="left:{x}%;top:{y}%;width:{w}%">' for n, _, (x, y, w), m in COVER)
-    d = Crayon(1500, 960, 21)
-    for x, y, s in ((725, 372, 25), (1258, 64, 34), (672, 890, 30), (1452, 640, 28)):
-        d.star(x, y, s, B, x % 20)
-    d.rays((985, 700, 1005, 668), (1008, 712, 1032, 696)); d.rays((1452, 420, 1460, 392), (1474, 428, 1490, 410), c=B, w=9)
-    return f'<div class="cover"><img class="bits wide" alt="" src="{uri(d.svg())}">{out}</div>'
+def props():
+    """첫 화면 소품. 네 칸씩 줄을 맞춰 한눈에 보이게 한다."""
+    names = ["camera", "chair", "slate", "megaphone", "reel", "popcorn", "glasses", "ticket", "trophy", "tv", "soda", "canister"]
+    return '<div class="props">' + "".join(f'<img alt="" src="{uri(item(n))}">' for n in names) + "</div>"
 
 
 # ── 단계 그림 ──

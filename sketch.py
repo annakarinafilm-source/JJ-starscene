@@ -8,7 +8,8 @@ from pathlib import Path
 import ink
 from PIL import Image, ImageDraw, ImageFont
 
-SIZES = ["익스트림 롱샷", "롱샷", "풀샷", "미디엄샷", "바스트샷", "클로즈업", "익스트림 클로즈업"]
+SIZES = ["익스트림 롱샷", "롱샷", "풀샷", "미디엄샷", "웨이스트샷", "바스트샷", "클로즈업", "익스트림 클로즈업", "인서트샷"]
+LEVEL = {"익스트림 롱샷": 0, "롱샷": 1, "풀샷": 2, "미디엄샷": 3, "웨이스트샷": 3, "바스트샷": 4, "클로즈업": 5, "익스트림 클로즈업": 6, "인서트샷": 5}
 ANGLES = ["아이레벨", "하이앵글", "로우앵글", "버즈아이", "오버숄더", "시점샷", "더치앵글"]
 MOVES = ["고정", "팬", "틸트", "줌인", "줌아웃", "달리", "트래킹", "핸드헬드"]
 PLACES = ["실내", "사무실", "주방", "화장실", "교실", "복도", "강당", "운동장", "거리", "자연", "단색 배경"]
@@ -480,8 +481,10 @@ def draw(cut: dict) -> Image.Image:
     size, angle, move = cut["size"], cut["angle"], cut["move"]
     night, place, n = cut["time"] == "밤", cut["place"], int(cut["people"])
     p = Pen("#aab6c5" if night else "#fafaf6")
-    i = SIZES.index(size)
+    i = LEVEL[size]
     r = [9, 17, 29, 66, 98, 165, 330][i]
+    if size == "웨이스트샷":
+        r = 80
     x = {"왼쪽": W * .32, "가운데": W * .5, "오른쪽": W * .68}[cut["position"]]
     obj, child, effect = cut["object"], cut["age"] == "어린이", cut["effect"]
     if child and i <= 2:
