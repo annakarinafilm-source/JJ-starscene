@@ -40,6 +40,10 @@ img.logo{width:100%;max-width:470px;display:block;margin:0 0 6px}
 [data-testid="stCaptionContainer"]{opacity:1!important}[data-testid="stCaptionContainer"] *{color:#45515a!important;opacity:1;font-size:15px;line-height:1.55}
 [data-testid="stWidgetLabel"] p{font-size:15.5px;font-weight:600}
 [data-testid="stMain"] h3{margin-top:.9rem}
+.st-key-start button{min-height:68px;box-shadow:0 5px 0 #8f1d15}.st-key-start button p{font-size:24px;font-weight:700}.st-key-start button span{font-size:30px}
+.st-key-see button{min-height:46px;margin-top:4px}.st-key-see button p{font-size:16px;font-weight:600}
+.now{background:#fff6d6;border-radius:12px;padding:12px 16px;margin:0 0 10px}.now p{margin:8px 0 0;font-size:16px;line-height:1.5;color:#2b3036;word-break:keep-all}.now b{color:#a5251c;margin-right:6px}
+.dots{display:flex;gap:6px}.dots i{flex:1;height:8px;border-radius:4px;background:#e6dcb4}.dots i.on{background:#c62f25}
 .say{font-family:Gaegu,"Nanum Pen Script",cursive;color:#38383a;margin:0 0 14px}
 .say b{display:block;font-size:clamp(28px,3.6vw,42px);line-height:1.2;font-weight:700;word-break:keep-all}
 .say span{display:block;margin-top:8px;font-family:"Source Sans","Source Sans Pro","Noto Sans KR",sans-serif;font-size:17px;line-height:1.5;word-break:keep-all}
@@ -153,6 +157,16 @@ with st.sidebar:
         st.caption(T("무료 Gemini에 넣은 글은 Google의 서비스 개선에 쓰일 수 있어요. 실명, 연락처, 공개 전 원고는 넣지 마세요."))
     st.button(T("수업 모아보기"), on_click=go, args=("수업 모아보기",), width="stretch", icon=":material/school:")
 
+GUIDE = {  # 단계마다 할 일 한 문장. 첫 화면 사용법과 단계 표시줄이 함께 쓴다
+    "이야기": "네 가지 질문에 내 생각을 짧게 적고, 'AI에게 질문 받기'를 눌러 생각을 정리해요.",
+    "시나리오": "시놉시스와 시나리오 초안을 만든 뒤, 내 말로 고쳐요. 처음부터 직접 써도 돼요.",
+    "콘티": "시나리오를 컷으로 나누고, 샷과 앵글을 바꿔 보며 고른 이유를 적어요.",
+    "영상 프롬프트": "컷마다 나온 영어 문장을 복사해 영상 AI에 붙여 넣어요.",
+    "창작 기록": "AI 초안에서 내가 얼마나 고쳤는지 보고, 마친 뒤 자기 점검을 해요.",
+    "저장·출력": "작품 파일과 제작 노트 PDF를 내려받아요.",
+}
+
+
 def nav():
     if S.get(f"nav_{S.step}"):
         S.step = S[f"nav_{S.step}"]
@@ -171,6 +185,10 @@ if S.step == "시작":
 st.segmented_control(T("단계"), STEPS, key=f"nav_{S.step}", default=S.step if S.step in STEPS else None, on_change=nav, label_visibility="collapsed",
                      format_func=lambda x: T(x) if x == STEPS[0] else f"{STEPS.index(x)}  {T(x)}")
 step = S.step
+if step in GUIDE:
+    n = STEPS.index(step)
+    st.markdown('<div class="now"><div class="dots">' + "".join(f'<i class="{"on" if k <= n else ""}"></i>' for k in range(1, len(STEPS))) + "</div><p><b>"
+                + T("지금 {n}단계 / 전체 {m}단계", n=n, m=len(STEPS) - 1) + "</b> " + T(GUIDE[step]) + "</p></div>", unsafe_allow_html=True)
 if P["sample"] and step != "시작":
     st.info((T("예시 작품은 한국어로 되어 있어요.") + "  \n" if lang.now() != "ko" else "") + f"예시 작품 「{P['title']}」. {credit(P['title'])}")
 
@@ -183,24 +201,25 @@ if step == "시작":
                     + T("전주대학교 영화방송학과 학생을 위한 시나리오·콘티 창작 도구") + "</span></div>", unsafe_allow_html=True)
         busy = bool(P["title"] or P["hero"] or P["script"])
         if busy:
-            st.button(T("하던 작품 계속하기"), type="primary", on_click=go, args=("이야기",), width="stretch")
+            st.button(T("하던 작품 계속하기"), key="start", type="primary", on_click=go, args=("이야기",), width="stretch", icon=":material/play_arrow:")
             sure = st.checkbox(T("지금 작품을 지우고 새로 만들기"))
             st.button(T("새 작품"), disabled=not sure, on_click=lambda: swap(core.blank(), "이야기"), width="stretch")
         else:
-            st.button(T("새 작품 만들기"), type="primary", on_click=go, args=("이야기",), width="stretch")
+            st.button(T("시작하기"), key="start", type="primary", on_click=go, args=("이야기",), width="stretch", icon=":material/play_arrow:")
+            st.button(T("완성된 예시 먼저 보기"), key="see", on_click=lambda: swap(core.from_sample(SAMPLE), "콘티"), width="stretch")
         st.caption(T("AI가 먼저 쓰지 않습니다. 네 가지 질문에 내가 먼저 답하면, 그 설정 안에서만 AI가 돕습니다."))
     with right:
         st.markdown(art.props(), unsafe_allow_html=True)
-    st.subheader(T("만드는 순서"))
+    st.subheader(T("처음이라면 이렇게 쓰세요"))
     with st.container(key="steps"):
-        cols = st.columns(4)
-        for n, (col, (name, text)) in enumerate(zip(cols, [("이야기", "네 가지 질문에 내가 먼저 답한다"), ("시나리오", "지문, 행동, 대사로 쓴다"),
-                                                           ("콘티", "샷과 앵글을 고르고 이유를 적는다"), ("영상 프롬프트", "컷마다 영상 AI용 문장을 만든다")]), 1):
-            with col:
-                st.image(art.icon(name), width="content")
-                st.button(f"{n}  {T(name)}", key=f"go_{name}", on_click=go, args=(name,), width="stretch")
-                st.caption(T(text))
-    st.subheader(T("완성된 예시 먼저 보기"))
+        for row in (STEPS[1:4], STEPS[4:7]):
+            for col, name in zip(st.columns(3), row):
+                with col, st.container(border=True, height="stretch"):
+                    st.image(art.icon(name), width="content")
+                    st.button(f"{STEPS.index(name)}  {T(name)}", key=f"go_{name}", on_click=go, args=(name,), width="stretch")
+                    st.write(T(GUIDE[name]))
+    st.info(T("TIPS"))
+    st.subheader(T("완성된 예시"))
     a, b = st.columns([3, 2], gap="large", vertical_alignment="center")
     with a:
         shots = [base64.b64encode(picture(json.dumps(core.clean_cut(SAMPLE["cuts"][n]), sort_keys=True))).decode() for n in (3, 6, 11)]

@@ -41,6 +41,16 @@ AI가 먼저 쓰지 않습니다. 네 가지 질문에 내가 먼저 답하면, 
 하던 작품 계속하기|Continue my project|继续我的作品|Tiếp tục tác phẩm đang làm
 지금 작품을 지우고 새로 만들기|Delete this project and start over|删除当前作品并重新开始|Xóa tác phẩm hiện tại và làm mới
 새 작품|New project|新作品|Tác phẩm mới
+시작하기|Start|开始创作|Bắt đầu
+완성된 예시|Finished example|完整示例|Ví dụ hoàn chỉnh
+처음이라면 이렇게 쓰세요|New here? Here's how to use it|第一次使用？请看使用方法|Lần đầu dùng? Hãy làm như sau
+지금 {n}단계 / 전체 {m}단계|Step {n} of {m}|第 {n} 步 / 共 {m} 步|Bước {n} / {m}
+네 가지 질문에 내 생각을 짧게 적고, 'AI에게 질문 받기'를 눌러 생각을 정리해요.|Answer four short questions, then ask the AI for questions that help you organize your ideas.|简短回答四个问题，再让 AI 向你提问，帮助整理思路。|Trả lời ngắn bốn câu hỏi, rồi nhận câu hỏi từ AI để sắp xếp ý tưởng.
+시놉시스와 시나리오 초안을 만든 뒤, 내 말로 고쳐요. 처음부터 직접 써도 돼요.|Draft a synopsis and screenplay, then rewrite them in your own words. You can also write from scratch.|生成故事梗概和剧本草稿后，用自己的话修改。也可以从头自己写。|Tạo bản nháp tóm tắt và kịch bản, rồi sửa theo cách của bạn. Bạn cũng có thể tự viết từ đầu.
+시나리오를 컷으로 나누고, 샷과 앵글을 바꿔 보며 고른 이유를 적어요.|Break the screenplay into shots, try different sizes and angles, and note why you chose them.|把剧本分成镜头，尝试不同景别和角度，并写下选择的理由。|Chia kịch bản thành các cảnh quay, thử cỡ cảnh và góc máy, rồi ghi lý do lựa chọn.
+컷마다 나온 영어 문장을 복사해 영상 AI에 붙여 넣어요.|Copy the English prompt for each shot and paste it into a video AI.|复制每个镜头的英文提示词，粘贴到视频 AI 中。|Sao chép câu lệnh tiếng Anh của từng cảnh và dán vào AI tạo video.
+AI 초안에서 내가 얼마나 고쳤는지 보고, 마친 뒤 자기 점검을 해요.|See how much you changed the AI draft, then complete the self-check.|查看你对 AI 草稿修改了多少，完成后进行自我检查。|Xem bạn đã sửa bản nháp AI bao nhiêu, rồi tự đánh giá sau khi hoàn thành.
+작품 파일과 제작 노트 PDF를 내려받아요.|Download your project file and the production notes PDF.|下载作品文件和制作笔记 PDF。|Tải tệp tác phẩm và PDF ghi chú sản xuất.
 새 작품 만들기|Create a new project|创建新作品|Tạo tác phẩm mới
 완성된 예시 먼저 보기|See a finished example first|先看完整示例|Xem trước ví dụ hoàn chỉnh
 소설이 시나리오와 콘티로 바뀌는 과정을 봅니다. AI 사용량이 줄지 않아요.|See how a novel becomes a screenplay and storyboard. This does not use your AI limit.|查看小说如何变成剧本和分镜，不会消耗 AI 次数。|Xem tiểu thuyết trở thành kịch bản và storyboard như thế nào. Không tốn lượt dùng AI.
@@ -298,6 +308,11 @@ _LONG = {
         "en": "- Can we see what the main character wants in the first scene?\n- Does any line explain a feeling in words? Turn it into action.\n- Read the dialogue aloud. Does it sound like that person?\n- Can we really get these places and props?\n- Is there a scene the story can do without?",
         "zh": "- 第一场戏能看出主人公想要什么吗？\n- 有没有用对白直接解释情感？请改成动作。\n- 把对白读出声，像这个人物说的话吗？\n- 这些场地和道具真的能找到吗？\n- 有没有删掉也不影响故事的场景？",
         "vi": "- Cảnh đầu có cho thấy nhân vật chính muốn gì không?\n- Có lời thoại nào giải thích cảm xúc không? Hãy đổi thành hành động.\n- Đọc to lời thoại, có giống cách nói của nhân vật không?\n- Ta có thể thật sự tìm được địa điểm và đạo cụ này không?\n- Có cảnh nào bỏ đi mà truyện vẫn hiểu được không?"},
+    "TIPS": {
+        "ko": "**알아 두세요**\n- AI 버튼이 흐리면 네 가지 질문에 모두 답했는지 확인하세요.\n- 창을 닫거나 새로고침하면 작품이 사라져요. 왼쪽 메뉴의 '지금까지 저장하기'로 저장하세요.\n- 다음에 이어서 하려면 왼쪽 메뉴에서 저장한 파일을 여세요. 메뉴가 안 보이면 왼쪽 위 ≫를 누르세요.",
+        "en": "**Good to know**\n- If an AI button is grayed out, check that you answered all four questions.\n- Your work disappears if you close or refresh the page. Use 'Save my work so far' in the left menu.\n- To continue later, open your saved file in the left menu. If you can't see the menu, press ≫ at the top left.",
+        "zh": "**使用须知**\n- 如果 AI 按钮是灰色的，请检查四个问题是否都已回答。\n- 关闭或刷新页面后作品会消失。请用左侧菜单的“保存目前的作品”保存。\n- 下次继续时，在左侧菜单打开保存的文件。看不到菜单时，请点左上角的 ≫。",
+        "vi": "**Lưu ý**\n- Nếu nút AI bị mờ, hãy kiểm tra bạn đã trả lời đủ bốn câu hỏi chưa.\n- Bài làm sẽ mất nếu bạn đóng hoặc tải lại trang. Hãy dùng 'Lưu bài làm đến đây' ở menu bên trái.\n- Để làm tiếp, mở tệp đã lưu ở menu bên trái. Nếu không thấy menu, nhấn ≫ ở góc trên bên trái."},
     "FORM": {
         "ko": "S#1. 장소 / 낮\n\n화면에 보이는 행동\n\n인물 이름\n대사", "en": "S#1. Place / Day\n\nWhat we see on screen\n\nCharacter name\nDialogue",
         "zh": "S#1. 地点 / 白天\n\n画面中看到的动作\n\n人物姓名\n对白", "vi": "S#1. Địa điểm / Ngày\n\nHành động thấy trên màn hình\n\nTên nhân vật\nLời thoại"},
