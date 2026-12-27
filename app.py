@@ -31,6 +31,9 @@ P = S.p
 st.markdown("""<style>
 @import url("https://fonts.googleapis.com/css2?family=Gaegu:wght@700&family=Nanum+Pen+Script&display=swap");
 .block-container{max-width:1180px;padding-top:3.2rem}
+.st-key-language{background:#eaf2fa;border-radius:12px;padding:14px 18px 16px;margin-bottom:6px}
+.st-key-language button{background:#fff;padding:8px 22px;min-height:44px}.st-key-language button p{font-size:17px;font-weight:600}
+.st-key-language button[kind="pillsActive"],.st-key-language button[aria-checked="true"]{background:#1e6fc4!important;border-color:#1e6fc4!important}.st-key-language button[kind="pillsActive"] p,.st-key-language button[aria-checked="true"] p{color:#fff!important}
 img.logo{width:100%;max-width:470px;display:block;margin:0 0 6px}
 .props{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 20px;align-items:center;justify-items:center}
 .props img{width:100%;height:112px;object-fit:contain}
@@ -154,6 +157,16 @@ def nav():
     if S.get(f"nav_{S.step}"):
         S.step = S[f"nav_{S.step}"]
 
+
+def pick():
+    """첫 화면에서 고른 언어를 왼쪽 메뉴의 언어 칸과 맞춘다."""
+    S.update(lang=S.get(f"pick_{S.lang}_{S.ver}") or S.lang, ver=S.ver + 1)
+
+
+if S.step == "시작":
+    with st.container(key="language"):
+        st.pills("🌐 언어를 고르세요 · Choose your language · 请选择语言 · Chọn ngôn ngữ", list(lang.LANGS), key=f"pick_{S.lang}_{S.ver}", default=S.lang,
+                 on_change=pick, format_func=lang.LANGS.get)
 
 st.segmented_control(T("단계"), STEPS, key=f"nav_{S.step}", default=S.step if S.step in STEPS else None, on_change=nav, label_visibility="collapsed",
                      format_func=lambda x: T(x) if x == STEPS[0] else f"{STEPS.index(x)}  {T(x)}")
